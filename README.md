@@ -1,45 +1,51 @@
 # Classroom Rental App
 
-A Java SE console application for managing 20 training classrooms, customer registration, availability searching and reservations.
+Classroom Rental App is a Java SE console application for managing the reservations of a training facility with 20 classrooms. The application manages individual and company customers, classroom facilities, availability searches and bookings, with persistent storage in MySQL.
 
-## Features
+## Application features
 
-- Register individual and company customers and their booking users.
-- Maintain the existing 20-classroom inventory, including capacity, equipment and accessibility.
-- Search available classrooms by date, time and room requirements.
-- Create reservations with optional comments and prevent overlapping bookings.
-- View reservations by classroom, customer or upcoming start time, and cancel bookings.
-
-## Project status
-
-**Development complete.** All implementation branches have been merged into `main`. Local verification passed all 41 automated tests (39 unit tests and two MySQL integration tests), with zero failures, errors or skipped tests. The application launched successfully and the manual console workflow was confirmed working.
+- Customer registration for individuals and companies, with associated booking users.
+- Management of classroom names, seating capacity, equipment and accessibility.
+- Availability searches by time interval, capacity, required equipment and accessibility.
+- Booking creation with optional comments and protection against overlapping reservations.
+- Booking reports by classroom, customer and upcoming start time.
+- Booking cancellation with confirmation.
 
 ## Technology stack
 
-Java 25 LTS, Maven, MySQL 8.4, native JDBC (MySQL Connector/J), JUnit 5, VS Code, Markdown and Mermaid, Git and GitHub.
+| Technology | Purpose |
+| --- | --- |
+| Java 25 LTS | Application implementation |
+| Maven | Dependency management, compilation and test execution |
+| MySQL 8.4 | Relational data storage |
+| JDBC / MySQL Connector/J | Database connectivity and SQL execution |
+| JUnit 5 | Unit and integration testing |
+| Git / GitHub | Version control |
+| Mermaid | UML and database diagrams |
 
-## Documentation
+## Architecture and project structure
 
-- [Requirements and development plan](docs/REQUIREMENTS.md)
-- [Architecture, UML and database design](docs/DESIGN.md)
-- [Official assignment](https://github.com/Elnaz-Azizi/project-test-1/blob/main/ProjectTest_ClassRoomRentalApp.md)
-- [Assessment guide](https://github.com/Elnaz-Azizi/project-test-1/blob/main/README.md)
+The application follows a layered architecture. The console interface calls services, services apply business rules, and DAO classes perform database operations through JDBC. Domain objects represent customers, classrooms and bookings across these layers.
 
-## Project structure
+```mermaid
+flowchart TD
+    UI[Console interface] --> S[Services]
+    S --> D[DAO classes]
+    D --> C[DatabaseConnection]
+    C --> DB[(MySQL)]
+```
 
 | Location | Responsibility |
 | --- | --- |
 | `src/main/java/classroomrental/Main.java` | Application entry point and dependency initialization |
 | `src/main/java/classroomrental/model/` | Domain classes and enums |
-| `src/main/java/classroomrental/dao/` | JDBC queries, persistence and transactions |
+| `src/main/java/classroomrental/dao/` | SQL queries, persistence and transactions |
 | `src/main/java/classroomrental/service/` | Business rules and availability filtering |
 | `src/main/java/classroomrental/ui/` | Console menu and input validation |
 | `src/main/java/classroomrental/util/` | Database connection configuration |
-| `src/test/java/classroomrental/` | Unit and MySQL integration tests |
+| `src/test/java/classroomrental/` | Unit and integration tests |
 | `sql/` | Database schema and fictional seed data |
-| `docs/` | Requirements and design documentation |
-
-The console calls services, services call DAOs, and DAOs communicate with MySQL using JDBC. The application uses prepared statements and a transaction that locks the selected classroom before checking booking conflicts and inserting a reservation.
+| `docs/` | Requirements and technical design |
 
 ## UML class diagram
 
@@ -104,49 +110,50 @@ classDiagram
     Customer --> CustomerType
 ```
 
-The diagram shows domain relationships; the implementation references related records by ID. See the [design document](docs/DESIGN.md) for the database ER diagram and supporting classes.
+The abstract `Customer` class provides shared customer attributes. Its subclasses, `IndividualCustomer` and `CompanyCustomer`, implement customer-specific type identification. Related database records are referenced by ID in the domain objects. Classroom equipment is represented by a set of enum values.
 
-## Setup (Windows PowerShell)
+## Booking and availability
 
-Install Java 25, Maven and MySQL 8.4. Verify the tools:
+Availability is determined by filtering classrooms according to seating capacity, equipment, accessibility and existing reservations. Java streams filter the results and sort suitable rooms by capacity, name and ID.
 
-```powershell
-java -version
-mvn -version
-mysql --version
-```
+Two reservations for the same classroom conflict when the existing start is before the requested end and the existing end is after the requested start. Adjacent reservations are permitted.
 
-Clone the repository if you do not already have a local copy:
+Booking creation uses a JDBC transaction that locks the classroom, rechecks its suitability and checks for conflicts before inserting a reservation. The booking user must belong to the selected customer. Database foreign keys provide additional protection for that relationship.
+
+## Database
+
+The `classroom_rental` database contains five tables: `customers`, `booking_users`, `classrooms`, `classroom_equipment` and `bookings`. The seed data provides 20 classrooms, two fictional customers and two booking users. SQL operations use prepared statements.
+
+## Installation and configuration
+
+### Prerequisites
+
+- JDK 25
+- Maven
+- MySQL 8.4
+- Git (for cloning the repository)
+
+### Repository and database setup
 
 ```powershell
 git clone https://github.com/jackaldzn-blip/classroom-rental-app.git
 cd classroom-rental-app
-```
-
-From the repository root, open the MySQL client with a database administrator account:
-
-```powershell
 mysql -u root -p
 ```
 
-Run these commands at the MySQL prompt. Relative paths refer to the repository root from which the MySQL client was started. If needed, use the absolute path to each SQL file instead.
+The following SQL client commands initialize a fresh database. File paths are relative to the repository root.
 
 ```sql
 SOURCE sql/schema.sql;
 USE classroom_rental;
 SHOW TABLES;
-```
-
-Verify that schema.sql reports no errors and all five tables exist before proceeding.
-
-```sql
 SOURCE sql/seed.sql;
 SELECT COUNT(*) AS classroom_count FROM classrooms;
 ```
 
-Run seed.sql **only once on a fresh database**. If a setup attempt fails, do not rerun the seed against partially populated tables. Inspect the existing data first; reset the project database only if it contains no data you need to keep. Expected classroom count: 20. The sample customers and booking users are fictional.
+The schema must be created successfully before seed data is imported. The seed script is intended for a fresh database and is not designed for repeated execution. The initial classroom count is 20.
 
-For local development, create a dedicated account once and grant only the application's CRUD permissions. MySQL prints the randomly generated password; store it privately.
+A dedicated application account requires only SELECT, INSERT, UPDATE and DELETE privileges:
 
 ```sql
 CREATE USER 'classroom_app'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
@@ -154,47 +161,35 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON classroom_rental.* TO 'classroom_app'@'l
 EXIT;
 ```
 
-Back in PowerShell, configure the current terminal session. Enter the generated password at the masked prompt.
+### Connection settings
+
+| Environment variable | Purpose |
+| --- | --- |
+| DB_URL | JDBC URL for the MySQL database |
+| DB_USER | Application database username |
+| DB_PASSWORD | Application database password |
+
+Example configuration in Windows PowerShell:
 
 ```powershell
 $env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/classroom_rental'
 $env:DB_USER = 'classroom_app'
-$securePassword = Read-Host 'Enter the MySQL application password' -AsSecureString
+$securePassword = Read-Host 'MySQL application password' -AsSecureString
 $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $securePassword).Password
 Remove-Variable securePassword
 ```
 
-The password is available to processes launched from this terminal. Do not commit credentials. Set these variables again after opening a new terminal.
+Credentials are supplied through the process environment rather than stored in source code. The settings apply to the current terminal session and its child processes. The password can be cleared with `Remove-Item Env:DB_PASSWORD`.
 
-## Build and test
-
-```powershell
-mvn clean test
-```
-
-The unit tests validate database configuration, customer types, classroom requirements, booking time rules, availability filtering and console input without opening a database. The two MySQL integration tests are skipped unless explicitly enabled. The default suite contains 39 unit tests and two skipped integration tests.
-
-To verify real JDBC CRUD operations, use the local development database only, with the connection variables configured as above:
+## Running the application
 
 ```powershell
-$env:RUN_DB_TESTS = 'true'
-mvn clean test
-Remove-Item Env:RUN_DB_TESTS
+mvn -q compile exec:java
 ```
 
-Verified full-suite result: 41 tests, zero failures, zero errors and zero skipped. The DAO/service integration test verifies SQL operations and booking rules; the console integration test verifies the end-to-end workflow with real MySQL records. Both use temporary fictional records and remove their own records in finally blocks. Do not run them against production data. An interrupted test or failed cleanup may leave temporary records and incremented IDs. See the [acceptance checklist](docs/REQUIREMENTS.md#final-acceptance-checklist) for manual verification.
-
-## Run
-
-```powershell
-mvn compile exec:java
-```
-
-The program checks its MySQL connection, then displays the console menu:
+The application checks the database connection at startup and displays the following menu:
 
 ```text
-Connected to MySQL: classroom_rental
-
 CLASSROOM RENTAL APPLICATION
  1. Register customer
  2. Register booking user
@@ -209,39 +204,48 @@ CLASSROOM RENTAL APPLICATION
  0. Exit
 ```
 
-### Using the application
+### Operating behaviour
 
-- Register a customer (individual or company), then register a booking user linked to that customer. The seed data also contains example customers and users.
-- List classrooms to see their IDs and facilities. Updating a classroom replaces its name, capacity, accessibility and equipment selections.
-- Use a future start and end date/time in `yyyy-MM-dd HH:mm` format. Enter a positive minimum capacity, equipment numbers separated by commas (blank means none), and y/n for accessibility.
-- Create a booking by selecting a suitable classroom, customer and booking user. Comments are optional.
-- View reservations by classroom or customer, or list all upcoming bookings. Reports include the relevant IDs and times.
-- To cancel, provide the booking ID and confirm. Cancellation permanently removes the booking; there is no cancellation history.
-- Invalid input or a failed database operation returns you to the menu. Enter 0 to exit.
+- Customer and booking user registration precede reservation creation.
+- Classroom updates replace the room's name, capacity, accessibility and equipment selections.
+- Booking times use the format `yyyy-MM-dd HH:mm`. Equipment is selected using comma-separated numbers; an empty selection represents no equipment requirement.
+- Booking reports display reservation identifiers, related record identifiers, times and optional comments.
+- Cancellation permanently removes the selected booking after confirmation.
+- Invalid input and database operation failures during menu interactions produce error messages and return control to the menu.
 
-### Quick manual check
+## Testing
 
-On the local development database, list the 20 classrooms, search a future interval, create a booking using a seeded customer and their booking user, view the booking and confirm that its room is no longer available for that interval. Cancel the booking and confirm the room becomes available again. Exit using option 0.
-
-Use fictional data only. The application does not authenticate booking users; their IDs identify who created a booking.
-
-When finished, clear the password from your terminal environment:
+The test suite includes 39 unit tests and two MySQL integration tests.
 
 ```powershell
-Remove-Item Env:DB_PASSWORD
+mvn clean test
 ```
 
-## Troubleshooting
+Database integration tests are opt-in and require a configured local development database:
 
-| Symptom | Check |
-| --- | --- |
-| Java compilation fails | Run `mvn -version` and confirm Maven is using JDK 25. |
-| Missing database configuration | Set DB_URL, DB_USER and DB_PASSWORD in the same terminal used to launch Maven. |
-| MySQL access denied | Verify the application account and password with `mysql --protocol=TCP -h 127.0.0.1 -u classroom_app -p classroom_rental`. |
-| Database connection fails | Check that MySQL is running on the configured host and port. |
-| Missing tables or classrooms | Check whether schema.sql and seed.sql completed successfully. Do not reseed existing data blindly. |
-| Two integration tests are skipped | Enable RUN_DB_TESTS=true before executing Maven tests against the local development database. |
+```powershell
+$env:RUN_DB_TESTS = 'true'
+mvn clean test
+Remove-Item Env:RUN_DB_TESTS
+```
 
-## Git workflow
+| Verified full-suite result | Count |
+| --- | ---: |
+| Tests | 41 |
+| Failures | 0 |
+| Errors | 0 |
+| Skipped | 0 |
 
-Use small commits and dedicated feature branches, then merge completed, locally verified work into main.
+Unit tests cover model validation, booking overlap rules, classroom filtering, connection configuration and console input. Integration tests exercise DAO and service operations and the end-to-end console booking workflow against MySQL. The integration tests create temporary fictional records and remove them after execution; interrupted execution or failed cleanup can leave temporary records or gaps in generated IDs.
+
+## Scope and limitations
+
+The application serves a single facility with a fixed classroom inventory. Booking user identifiers provide attribution rather than authentication. Times are stored as local date/time values at minute precision. Cancellation does not retain historical records. The application does not include payments, a web interface or external integrations.
+
+## Development and documentation
+
+Development was organized into six stages, with incremental commits and feature branches merged into `main`. The implementation is complete and the full test suite has passed locally.
+
+- [Functional requirements and verification](docs/REQUIREMENTS.md)
+- [Application architecture and database design](docs/DESIGN.md)
+- [Project assignment](https://github.com/Elnaz-Azizi/project-test-1/blob/main/ProjectTest_ClassRoomRentalApp.md)
