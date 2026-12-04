@@ -2,6 +2,14 @@
 
 A Java SE console application for managing 20 training classrooms, customer registration, availability searching and reservations.
 
+## Features
+
+- Register individual and company customers and their booking users.
+- Maintain the existing 20-classroom inventory, including capacity, equipment and accessibility.
+- Search available classrooms by date, time and room requirements.
+- Create reservations with optional comments and prevent overlapping bookings.
+- View reservations by classroom, customer or upcoming start time, and cancel bookings.
+
 ## Project status
 
 **Development complete.** All implementation branches have been merged into `main`. Local verification passed all 41 automated tests (39 unit tests and two MySQL integration tests), with zero failures, errors or skipped tests. The application launched successfully and the manual console workflow was confirmed working.
@@ -16,6 +24,22 @@ Java 25 LTS, Maven, MySQL 8.4, native JDBC (MySQL Connector/J), JUnit 5, VS Code
 - [Architecture, UML and database design](docs/DESIGN.md)
 - [Official assignment](https://github.com/Elnaz-Azizi/project-test-1/blob/main/ProjectTest_ClassRoomRentalApp.md)
 - [Assessment guide](https://github.com/Elnaz-Azizi/project-test-1/blob/main/README.md)
+
+## Project structure
+
+| Location | Responsibility |
+| --- | --- |
+| `src/main/java/classroomrental/Main.java` | Application entry point and dependency initialization |
+| `src/main/java/classroomrental/model/` | Domain classes and enums |
+| `src/main/java/classroomrental/dao/` | JDBC queries, persistence and transactions |
+| `src/main/java/classroomrental/service/` | Business rules and availability filtering |
+| `src/main/java/classroomrental/ui/` | Console menu and input validation |
+| `src/main/java/classroomrental/util/` | Database connection configuration |
+| `src/test/java/classroomrental/` | Unit and MySQL integration tests |
+| `sql/` | Database schema and fictional seed data |
+| `docs/` | Requirements and design documentation |
+
+The console calls services, services call DAOs, and DAOs communicate with MySQL using JDBC. The application uses prepared statements and a transaction that locks the selected classroom before checking booking conflicts and inserting a reservation.
 
 ## UML class diagram
 
@@ -92,16 +116,23 @@ mvn -version
 mysql --version
 ```
 
+Clone the repository if you do not already have a local copy:
+
+```powershell
+git clone https://github.com/jackaldzn-blip/classroom-rental-app.git
+cd classroom-rental-app
+```
+
 From the repository root, open the MySQL client with a database administrator account:
 
 ```powershell
 mysql -u root -p
 ```
 
-Run these commands at the MySQL prompt, adjusting the absolute paths if the repository is stored elsewhere:
+Run these commands at the MySQL prompt. Relative paths refer to the repository root from which the MySQL client was started. If needed, use the absolute path to each SQL file instead.
 
 ```sql
-SOURCE E:/Projects/classroom-rental-app/sql/schema.sql;
+SOURCE sql/schema.sql;
 USE classroom_rental;
 SHOW TABLES;
 ```
@@ -109,7 +140,7 @@ SHOW TABLES;
 Verify that schema.sql reports no errors and all five tables exist before proceeding.
 
 ```sql
-SOURCE E:/Projects/classroom-rental-app/sql/seed.sql;
+SOURCE sql/seed.sql;
 SELECT COUNT(*) AS classroom_count FROM classrooms;
 ```
 
@@ -199,6 +230,17 @@ When finished, clear the password from your terminal environment:
 ```powershell
 Remove-Item Env:DB_PASSWORD
 ```
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Java compilation fails | Run `mvn -version` and confirm Maven is using JDK 25. |
+| Missing database configuration | Set DB_URL, DB_USER and DB_PASSWORD in the same terminal used to launch Maven. |
+| MySQL access denied | Verify the application account and password with `mysql --protocol=TCP -h 127.0.0.1 -u classroom_app -p classroom_rental`. |
+| Database connection fails | Check that MySQL is running on the configured host and port. |
+| Missing tables or classrooms | Check whether schema.sql and seed.sql completed successfully. Do not reseed existing data blindly. |
+| Two integration tests are skipped | Enable RUN_DB_TESTS=true before executing Maven tests against the local development database. |
 
 ## Git workflow
 
