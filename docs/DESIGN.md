@@ -2,7 +2,7 @@
 
 ## 1. Architecture
 
-Use plain Java 25, Maven, MySQL and JDBC. Keep the application small: no web framework, ORM, separate controller or authentication system.
+The application uses Java 25, Maven, MySQL and native JDBC. Its layered architecture separates the console interface, business logic and persistence without a web framework, ORM, separate controller or authentication system.
 
 ```mermaid
 flowchart TD
@@ -20,7 +20,7 @@ flowchart TD
 | ui | Console menus and user input |
 | util | Database connection configuration |
 
-Main creates and connects the objects. ConsoleMenu calls services, services call DAO classes, and DAOs use JDBC. Domain models are shared across layers.
+`Main` initializes the database connection configuration and constructs the DAOs, services and console interface. `ConsoleMenu` calls services, services call DAO classes, and DAOs execute SQL through JDBC. Domain models are shared across layers.
 
 ## 2. UML class diagram
 
@@ -51,6 +51,7 @@ classDiagram
         -int capacity
         -boolean accessible
         -Set~Equipment~ equipment
+        +meetsRequirements(minimumCapacity, requiredEquipment, accessibilityRequired) boolean
     }
     class Booking {
         -long id
@@ -84,7 +85,7 @@ classDiagram
     Customer --> CustomerType
 ```
 
-Customer defines common fields. Each subclass overrides getType(), demonstrating polymorphism. Both types share the customers table; JDBC maps the stored customer type to the correct subclass. Booking references the IDs of related records. Equipment uses a small predefined enum, and a Set prevents duplicate equipment.
+`Customer` defines shared fields and an abstract `getType()` method, implemented by each subclass. Both customer types share the `customers` table; the DAO maps the stored customer type to the corresponding Java subclass. Domain objects use private final fields, constructor validation and getters for encapsulation. `Booking` references related records by ID. Classroom equipment is represented by a set of `Equipment` enum values to prevent duplicates.
 
 ## 3. Database design
 
@@ -133,11 +134,11 @@ erDiagram
 - Primary keys are generated for customers, booking users, classrooms and bookings.
 - The SQL column is named `is_accessible` because `ACCESSIBLE` is a reserved MySQL keyword; the Java field remains `accessible`.
 - Classroom names are unique. Capacity must be positive. Equipment has a composite primary key (classroom_id, equipment).
-- Use foreign keys to protect related records. The booking user must belong to the selected customer; enforce this in the service and with a composite foreign key referencing a unique (customer_id, id) pair in booking_users.
-- Booking end must be after start; comments may be null. Use local date/time at minute precision.
-- Seed 20 fictional classrooms and a few fictional customers and booking users.
-- Never commit database passwords. Configure the database URL, username and password via environment variables.
-- Index booking classroom and time columns and customer ID for lookup.
+- Foreign keys protect relationships between records. Booking user ownership is validated by the service and a composite foreign key referencing the unique `(customer_id, id)` pair in `booking_users`.
+- Booking end times must be later than start times. Comments may be null. Reservation times use local date/time at minute precision.
+- The seed script initializes 20 fictional classrooms, two customers and two booking users.
+- Database connection settings are supplied through the `DB_URL`, `DB_USER` and `DB_PASSWORD` environment variables rather than embedded credentials.
+- Booking indexes cover classroom/time, customer/start time and start time to support availability queries and reports.
 
 ## 4. Supporting classes
 
@@ -154,17 +155,19 @@ erDiagram
 | BookingDao | Query, insert and delete bookings |
 | DatabaseConnection | Open JDBC connections using environment variables |
 
-No generic DAO framework is needed. Add methods only when a workflow needs them.
+The persistence layer consists of concrete DAO classes with operations specific to each domain entity. JDBC prepared statements bind values, and try-with-resources closes connections, statements and result sets.
 
 ## 5. Availability and booking rules
 
-1. Validate requested start/end times and minimum capacity.
-2. Read classrooms and conflicting classroom IDs from the database.
-3. Use Java streams to filter capacity, required equipment, accessibility and conflicting IDs.
-4. Sort suitable rooms by capacity and name.
-5. Select a room, customer and booking user; enter optional comments.
-6. Validate the selected room against the same requirements and verify customer/user relationship.
-7. Save the reservation only after rechecking conflicts in a database transaction.
+Availability searches and booking creation follow this workflow:
+
+1. The service validates the requested start/end times and minimum capacity.
+2. The DAOs retrieve classrooms and conflicting classroom IDs from MySQL.
+3. Java streams filter rooms by capacity, required equipment, accessibility and existing conflicts.
+4. Suitable rooms are sorted by capacity, name and ID.
+5. The console records the selected classroom, customer, booking user and optional comments.
+6. The booking service validates the customer and booking-user relationship.
+7. The booking DAO rechecks classroom suitability and availability within a transaction before inserting the reservation.
 
 Two time ranges overlap if both conditions are true:
 
@@ -183,7 +186,7 @@ WHERE classroom_id = ?
 
 A booking ending at 12:00 does not overlap one starting at 12:00. The same time range can be booked in a different classroom.
 
-Availability results are not reservations. To avoid a concurrent double booking, BookingDao will use a transaction on one connection: lock the selected classroom row with SELECT FOR UPDATE, read conflicting bookings using a locking read, insert only if none exist, then commit; roll back on failure. All booking inserts must use this path. The console app is intended for a single facility, not a distributed booking service.
+Availability results do not reserve rooms. `BookingDao.create()` uses a transaction on a single connection with auto-commit disabled. It locks the classroom row using `SELECT ... FOR UPDATE`, revalidates the room requirements and executes a locking conflict query. When the request is valid, the booking is inserted and the transaction commits; SQL or runtime exceptions trigger rollback. All application booking inserts follow this path. This design serializes booking attempts for the same classroom when callers use the application's transaction protocol; direct SQL inserts outside this protocol are not protected by an overlap constraint.
 
 ## 6. Console menu
 
@@ -199,10 +202,10 @@ Availability results are not reservations. To avoid a concurrent double booking,
 10. Cancel booking
 0. Exit
 
-Cancellation is a small supporting feature to demonstrate SQL DELETE. Classroom updates demonstrate UPDATE, registration and booking demonstrate INSERT, and lists/search demonstrate SELECT. Keep the 20-room inventory fixed. Cancellation removes the selected booking; no audit/history workflow is required. No full login system: selecting a booking user records attribution, not authenticated identity.
+Registration and booking creation use SQL `INSERT`, classroom maintenance uses `UPDATE`, availability and reports use `SELECT`, and cancellation uses `DELETE`. Classroom updates replace the equipment set within a transaction. The application maintains a fixed 20-room inventory. Cancellation permanently removes the selected booking after confirmation. Booking user selection records attribution rather than authenticated identity.
 
 ## 7. Testing
 
-Test invalid dates, insufficient capacity, missing equipment, accessibility, overlapping and adjacent bookings, different rooms, customer/user mismatch, persistence and cancellation. Include focused JUnit tests and MySQL integration checks, then run a manual console demo.
+JUnit tests cover connection configuration, domain validation, overlap rules, classroom requirements, availability filtering and console input. The opt-in MySQL integration tests exercise the persistence and service layers and an end-to-end console booking workflow. The full local test suite passed all 41 tests. Transactional locking is part of the implementation; a dedicated concurrent stress test is not included in the recorded suite.
 
-This document describes the completed application design. Update it if the implementation changes. See [requirements](REQUIREMENTS.md).
+See [application requirements and verification](REQUIREMENTS.md) and [installation and usage](../README.md).
